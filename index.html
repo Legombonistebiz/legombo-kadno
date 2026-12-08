@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Legombo &amp; Kadno</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Disponibilité">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0a0a0c">
+<style>
+:root{--bg:#0a0a0c;--card:#17171c;--txt:#f4f4f6;--mut:#9a9aa6;--acc:#f7931a;--ok:#00d26a;--bad:#ff8a00}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,system-ui,Segoe UI,Roboto,sans-serif;padding:env(safe-area-inset-top) 16px calc(24px + env(safe-area-inset-bottom))}
+h1{font-size:26px;margin:22px 0 6px}
+p{color:var(--mut);font-size:14px;line-height:1.4;margin:0 0 16px}
+.card{background:var(--card);border-radius:22px;padding:18px;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.card b{display:block;font-size:19px}
+.etat{font-size:14px;font-weight:700;margin-top:4px}
+.ok{color:var(--ok)}.occ{color:var(--bad)}
+.sw{position:relative;width:64px;height:38px;flex:none}
+.sw input{opacity:0;width:100%;height:100%;margin:0;position:absolute;z-index:2}
+.sw i{position:absolute;inset:0;border-radius:50px;background:#3a3a44;transition:.2s}
+.sw i:after{content:"";position:absolute;left:4px;top:4px;width:30px;height:30px;border-radius:50%;background:#fff;transition:.2s}
+.sw input:checked+i{background:var(--ok)}.sw input:checked+i:after{left:30px}
+.sw input:disabled+i{opacity:.4}
+input.txt{width:100%;padding:13px 14px;border-radius:14px;border:1px solid #33333d;background:#101014;color:var(--txt);font-size:16px;margin:10px 0 8px}
+.btn{width:100%;border:0;border-radius:50px;padding:14px;background:var(--acc);color:#111;font-size:16px;font-weight:800}
+.note{color:var(--mut);font-size:12px;line-height:1.4;margin-top:6px}
+#msg{min-height:20px;font-size:13px;color:var(--mut);margin:6px 2px}
+</style>
+</head>
+<body>
+<h1>Disponibilité</h1>
+<p>Indiquez si vous pouvez répondre aux demandes d'achat de crypto. Les clients voient « occupé » dans l'application.</p>
+<div id="liste"></div>
+<div id="msg"></div>
+<div class="card" style="display:block"><b style="font-size:16px">Jeton d'accès</b>
+<div class="note">Il reste uniquement sur cet appareil. Sans lui, vous pouvez voir l'état mais pas le changer.</div>
+<input class="txt" id="jeton" type="password" placeholder="Jeton"><button class="btn" onclick="localStorage.setItem('gb_jeton',document.getElementById('jeton').value.trim());document.getElementById('jeton').value='';afficher()">Enregistrer</button></div>
+<script>
+const DEPOT="Legombonistebiz/GOMBO-BUSINESS-APP";
+const RAW="https://raw.githubusercontent.com/"+DEPOT+"/refs/heads/main/disponibilite.json";
+const API="https://api.github.com/repos/"+DEPOT+"/contents/disponibilite.json";
+const GENS=[["createur","Legombo"],["ami","Kadno"]];
+let D={};const $=s=>document.querySelector(s);
+const jeton=()=>{try{return localStorage.getItem("gb_jeton")||""}catch(e){return""}};
+// Lien de configuration : ...#jeton=XXXX enregistre le jeton sur cet appareil puis l'efface de l'adresse.
+try{const m=location.hash.match(/jeton=([^&]+)/);if(m){localStorage.setItem("gb_jeton",decodeURIComponent(m[1]));history.replaceState(null,"",location.pathname+location.search)}}catch(e){}
+function afficher(){
+  const j=!!jeton();
+  $("#liste").innerHTML=GENS.map(([id,nom])=>{const d=D[id]!==false;
+    return `<div class="card"><div><b>${nom}</b><div class="etat ${d?"ok":"occ"}">${d?"Disponible":"Occupé"}</div></div><label class="sw"><input type="checkbox" ${d?"checked":""} ${j?"":"disabled"} onchange="basculer('${id}',this.checked)"><i></i></label></div>`}).join("");
+}
+async function charger(){try{const r=await fetch(RAW+"?t="+Date.now());if(r.ok){D={};(await r.json()).forEach(o=>D[o.id]=o.disponible!==false)}}catch(e){}afficher()}
+async function basculer(id,dispo){
+  const H={Authorization:"Bearer "+jeton(),Accept:"application/vnd.github+json"},msg=$("#msg");
+  msg.textContent="Enregistrement…";
+  try{
+    let sha,t=[];const r=await fetch(API+"?ref=main&t="+Date.now(),{headers:H});
+    if(r.status===200){const o=await r.json();sha=o.sha;t=JSON.parse(decodeURIComponent(escape(atob(o.content.replace(/\n/g,"")))))}
+    else if(r.status!==404)throw new Error("Jeton refusé ou accès impossible ("+r.status+")");
+    const x=t.find(o=>o.id===id);if(x)x.disponible=dispo;else t.push({id,disponible:dispo});
+    const body={message:"Disponibilité : "+id+" "+(dispo?"disponible":"occupé"),branch:"main",content:btoa(unescape(encodeURIComponent(JSON.stringify(t,null,2)+"\n")))};
+    if(sha)body.sha=sha;
+    const w=await fetch(API,{method:"PUT",headers:H,body:JSON.stringify(body)});
+    if(w.status!==200&&w.status!==201)throw new Error("Erreur d'enregistrement ("+w.status+")");
+    D[id]=dispo;msg.textContent="Enregistré.";
+  }catch(e){msg.textContent=e.message;await charger()}
+  afficher();
+}
+afficher();charger();
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>
