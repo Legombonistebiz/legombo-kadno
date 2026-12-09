@@ -55,7 +55,16 @@ function afficher(){
   $("#liste").innerHTML=GENS.map(([id,nom])=>{const d=D[id]!==false;
     return `<div class="card"><div><b>${nom}</b><div class="etat ${d?"ok":"occ"}">${d?"Disponible":"Occupé"}</div></div><label class="sw"><input type="checkbox" ${d?"checked":""} ${j?"":"disabled"} onchange="basculer('${id}',this.checked)"><i></i></label></div>`}).join("");
 }
-async function charger(){try{const r=await fetch(RAW+"?t="+Date.now());if(r.ok){D={};(await r.json()).forEach(o=>D[o.id]=o.disponible!==false)}}catch(e){}afficher()}
+async function charger(){
+  try{
+    let t=null;
+    if(jeton()){const r=await fetch(API+"?ref=main&t="+Date.now(),{cache:"no-store",headers:{Authorization:"Bearer "+jeton(),Accept:"application/vnd.github+json"}});
+      if(r.status===200){const o=await r.json();t=JSON.parse(decodeURIComponent(escape(atob(o.content.replace(/\n/g,"")))))}}
+    if(!t){const r=await fetch(RAW+"?t="+Date.now(),{cache:"no-store"});if(r.ok)t=await r.json()}
+    if(t){D={};t.forEach(o=>D[o.id]=o.disponible!==false)}
+  }catch(e){}
+  afficher();
+}
 async function basculer(id,dispo){
   const H={Authorization:"Bearer "+jeton(),Accept:"application/vnd.github+json"},msg=$("#msg");
   msg.textContent="Enregistrement…";
