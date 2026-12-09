@@ -37,7 +37,7 @@ input.txt{width:100%;padding:13px 14px;border-radius:14px;border:1px solid #3333
 <h1>Disponibilité</h1>
 <p>Indiquez si vous pouvez répondre aux demandes d'achat de crypto. Les clients voient « occupé » dans l'application.</p>
 <div id="liste"></div>
-<div id="msg">Version 2</div>
+<div id="msg">Version 3</div>
 <div class="card" style="display:block"><b style="font-size:16px">Jeton d'accès</b>
 <div class="note">Il reste uniquement sur cet appareil. Sans lui, vous pouvez voir l'état mais pas le changer.</div>
 <input class="txt" id="jeton" type="password" placeholder="Jeton"><button class="btn" onclick="localStorage.setItem('gb_jeton',document.getElementById('jeton').value.trim());document.getElementById('jeton').value='';afficher()">Enregistrer</button></div>
@@ -46,12 +46,16 @@ const DEPOT="Legombonistebiz/GOMBO-BUSINESS-APP";
 const RAW="https://raw.githubusercontent.com/"+DEPOT+"/refs/heads/main/disponibilite.json";
 const API="https://api.github.com/repos/"+DEPOT+"/contents/disponibilite.json";
 const GENS=[["createur","Legombo"],["ami","Kadno"]];
-let D={};const $=s=>document.querySelector(s);
+// D = dernier état connu (gardé sur l'appareil) ; null = pas encore connu : la page n'affiche alors rien de faux.
+let D=null;try{D=JSON.parse(localStorage.getItem("gb_etat")||"null")}catch(e){D=null}
+const garder=()=>{try{localStorage.setItem("gb_etat",JSON.stringify(D))}catch(e){}};
+const $=s=>document.querySelector(s);
 const jeton=()=>{try{return localStorage.getItem("gb_jeton")||""}catch(e){return""}};
 // Lien de configuration : ...#jeton=XXXX enregistre le jeton sur cet appareil puis l'efface de l'adresse.
 try{const m=location.hash.match(/jeton=([^&]+)/);if(m){localStorage.setItem("gb_jeton",decodeURIComponent(m[1]));history.replaceState(null,"",location.pathname+location.search)}}catch(e){}
 function afficher(){
   const j=!!jeton();
+  if(D===null){$("#liste").innerHTML=GENS.map(([id,nom])=>`<div class="card"><div><b>${nom}</b><div class="etat">Chargement…</div></div><label class="sw"><input type="checkbox" disabled><i></i></label></div>`).join("");return}
   $("#liste").innerHTML=GENS.map(([id,nom])=>{const d=D[id]!==false;
     return `<div class="card"><div><b>${nom}</b><div class="etat ${d?"ok":"occ"}">${d?"Disponible":"Occupé"}</div></div><label class="sw"><input type="checkbox" ${d?"checked":""} ${j?"":"disabled"} onchange="basculer('${id}',this.checked)"><i></i></label></div>`}).join("");
 }
@@ -61,8 +65,9 @@ async function charger(){
     if(jeton()){const r=await fetch(API+"?ref=main&t="+Date.now(),{cache:"no-store",headers:{Authorization:"Bearer "+jeton(),Accept:"application/vnd.github+json"}});
       if(r.status===200){const o=await r.json();t=JSON.parse(decodeURIComponent(escape(atob(o.content.replace(/\n/g,"")))))}}
     if(!t){const r=await fetch(RAW+"?t="+Date.now(),{cache:"no-store"});if(r.ok)t=await r.json()}
-    if(t){D={};t.forEach(o=>D[o.id]=o.disponible!==false)}
+    if(t){const n={};t.forEach(o=>n[o.id]=o.disponible!==false);D=n;garder()}
   }catch(e){}
+  if(D===null)D={};
   afficher();
 }
 async function basculer(id,dispo){
@@ -77,7 +82,7 @@ async function basculer(id,dispo){
     if(sha)body.sha=sha;
     const w=await fetch(API,{method:"PUT",headers:H,body:JSON.stringify(body)});
     if(w.status!==200&&w.status!==201)throw new Error("Erreur d'enregistrement ("+w.status+")");
-    D[id]=dispo;msg.textContent="Enregistré.";
+    D=Object.assign({},D,{[id]:dispo});garder();msg.textContent="Enregistré.";
   }catch(e){msg.textContent=e.message;await charger()}
   afficher();
 }
